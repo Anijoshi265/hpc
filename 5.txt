@@ -1,0 +1,77 @@
+5
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <omp.h>
+ #include <time.h>
+ #include <float.h>
+ void generate_random_cgpa(double* cgpas, int num_students) {
+    #pragma omp parallel for
+    for (int i = 0; i < num_students; ++i) {
+        unsigned int seed = (unsigned int)time(NULL) + omp_get_thread_num();
+        cgpas[i] = (double)rand_r(&seed) / RAND_MAX * 10.0;
+    }
+ }
+ int main() {
+    int num_students;
+    double* cgpas;
+    double max_cgpa_critical, max_cgpa_reduction, max_cgpa_sequential;
+    double start_time, end_time;
+    printf("Enter the number of students: ");
+    if (scanf("%d", &num_students) != 1 || num_students <= 0) {
+        printf("Invalid number of students. Please enter a positive integer.\n");
+        return 1;
+    }
+    cgpas = (double*)malloc(num_students * sizeof(double));
+    if (cgpas == NULL) {
+        printf("Memory allocation failed.\n");
+        return 1;
+    }
+    generate_random_cgpa(cgpas, num_students);
+    printf("Generated random CGPA values for %d students.\n", num_students);
+    max_cgpa_critical = DBL_MIN;
+    start_time = omp_get_wtime();
+    #pragma omp parallel for
+    for (int i = 0; i < num_students; ++i) {
+        #pragma omp critical
+        {
+            if (cgpas[i] > max_cgpa_critical) {
+                max_cgpa_critical = cgpas[i];
+            }
+    }
+        }
+    end_time = omp_get_wtime();
+    printf("\n--- Task 1: Parallel Critical Section ---\n");
+    printf("Highest CGPA (Critical): %.2f\n", max_cgpa_critical);
+    printf("Execution time (Critical): %.6f seconds\n", end_time - start_time);
+    max_cgpa_reduction = DBL_MIN;
+    start_time = omp_get_wtime();
+    #pragma omp parallel for reduction(max: max_cgpa_reduction)
+    for (int i = 0; i < num_students; ++i) {
+        if (cgpas[i] > max_cgpa_reduction) {
+            max_cgpa_reduction = cgpas[i];
+        }
+    }
+    end_time = omp_get_wtime();
+    double par_time = end_time - start_time;
+    printf("\n--- Task 1: Parallel Reduction ---\n");
+    printf("Highest CGPA (Reduction): %.2f\n", max_cgpa_reduction);
+    printf("Execution time (Reduction): %.6f seconds\n", end_time - start_time);
+    max_cgpa_sequential = DBL_MIN;
+    start_time = omp_get_wtime();
+    for (int i = 0; i < num_students; ++i) {
+        if (cgpas[i] > max_cgpa_sequential) {
+            max_cgpa_sequential = cgpas[i];
+        }
+    }
+    end_time = omp_get_wtime();
+    printf("\n--- Task 2: Sequential vs. Parallel Comparison ---\n");
+    printf("Highest CGPA (Sequential): %.2f\n", max_cgpa_sequential);
+    printf("Execution time (Sequential): %.6f seconds\n", end_time - start_time);
+    printf("Highest CGPA (Parallel Reduction): %.2f\n", max_cgpa_reduction);
+    printf("Execution time (Parallel Reduction): %.6f seconds\n", par_time);
+    printf("\nPerformance Analysis:\n");
+    printf("Speedup (Sequential / Parallel Reduction): %.2fx\n",
+           (end_time - start_time) / (par_time));
+    free(cgpas);
+    return 0;
+    }

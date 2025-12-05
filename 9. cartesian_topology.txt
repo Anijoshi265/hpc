@@ -1,0 +1,31 @@
+//9. cartesian_topology
+//%%writefile /content/cartesian_topology.c
+
+
+#include <mpi.h>
+#include <stdio.h>
+
+int main(int argc,char**argv){
+  MPI_Init(&argc,&argv);
+  int wrank,wsize; 
+MPI_Comm_rank(MPI_COMM_WORLD,&wrank);
+ MPI_Comm_size(MPI_COMM_WORLD,&wsize);
+
+  int dims[2]={0,0}; MPI_Dims_create(wsize,2,dims);       // choose rows x cols
+  int periods[2]={1,1}; MPI_Comm cart;
+  MPI_Cart_create(MPI_COMM_WORLD,2,dims,periods,1,&cart);  // 2D torus, allow reorder
+
+  int crank,coords[2]; MPI_Comm_rank(cart,&crank); MPI_Cart_coords(cart,crank,2,coords);
+
+  int left,right; MPI_Cart_shift(cart,1,1,&left,&right);   // neighbors along X
+  int send=crank, recv=-1;
+  MPI_Sendrecv(&send,1,MPI_INT,right,0,&recv,1,MPI_INT,left,0,cart,MPI_STATUS_IGNORE);
+
+  if(!wrank) printf("Grid %dx%d (periodic)\n",dims[0],dims[1]);
+  printf("w%d->c%d coords=(%d,%d) left=%d right=%d recv_from_left=%d\n",
+         wrank,crank,coords[0],coords[1],left,right,recv);
+
+  MPI_Comm_free(&cart);
+  MPI_Finalize();
+  return 0;
+}

@@ -1,0 +1,157 @@
+4
+
+ // using single
+ #include<stdio.h>
+ #include<stdlib.h>
+ #include<time.h>
+ #include<omp.h>
+ int main() {
+ int n, i;
+ printf("Number of terms : ");
+ scanf("%d",&n);
+ int* a = (int*)malloc(n * sizeof(int));
+ a[0] = 0;
+ a[1] = 1;
+ time_t st, et;
+ st = clock();
+ omp_set_no_threads(2);
+        #pragma omp parallel
+       {
+ #pragma omp single
+ {
+ printf("id of thread involved in the computation of fibonacci numbers =
+ %d\n", omp_get_thread_num());
+ for (i = 2; i < n; i++)
+ a[i] = a[i - 2] + a[i - 1];
+ }
+          #pragma omp single
+          {
+ printf("id of thread involved in the displaying of fibonacci numbers =
+ %d\n", omp_get_thread_num());
+ printf("Fibonacci numbers : ");
+ for (i = 0; i < n-1; i++)
+ printf("%d ", a[i]);
+ printf("\n");
+ }
+        }
+ et = clock();
+ printf("Time Taken : %lfms\n", ((double)(et - st)*1000 / CLOCKS_PER_SEC));
+ return 0;
+ }
+
+//USING SECTIONS
+
+ #include <stdio.h>
+ #include <omp.h>
+ #define MAX 20 // Max terms of Fibonacci
+ int fib[MAX]; // Shared array to store Fibonacci numbers
+ int generated = 0; // Shared counter (how many Fibonacci numbers are ready)
+ int main() {
+    int n = MAX;
+    fib[0] = 0; // Initialize first two numbers
+    fib[1] = 1;
+    generated = 2; // Already generated first 2 numbers
+    omp_set_num_threads(2); // Corrected function name
+    double start = omp_get_wtime(); // Start timer
+    #pragma omp parallel shared(fib, generated, n)
+    {
+        #pragma omp sections
+        {
+            //
+ Section 1: Fibonacci Generator
+            #pragma omp section
+            {
+                for (int i = 2; i < n; i++) {
+                    #pragma omp critical
+                    {
+                        fib[i] = fib[i - 1] + fib[i - 2]; // Corrected computation
+                        generated++; // Update count
+                    }
+                    #pragma omp flush(generated) // Publish the new value
+                }
+            }
+            //
+ Section 2: Fibonacci Printer
+            #pragma omp section
+            {
+                int
+ lastPrinted = 0;
+                while (lastPrinted < n) {
+                    #pragma omp flush(generated)
+                    if (lastPrinted < generated) {
+                        #pragma omp critical
+                        {
+                            printf("Fibonacci[%d] = %d\n", lastPrinted, fib[lastPrinted]);
+                            lastPrinted++;
+                        }
+                    }
+                }
+            }
+        }
+ // end sections
+    } // end parallel
+    double end = omp_get_wtime(); // End timer
+    printf("Time taken: %f seconds\n", end - start);
+    return 0;
+ }
+
+ //using critical
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <omp.h>
+ int main() {
+    int n;
+    printf("Number of terms: ");
+    scanf("%d", &n);
+    if (n <= 0) {
+        printf("Invalid number of terms.\n");
+        return 1;
+    }
+    int* a = (int*)malloc(n * sizeof(int));
+    if (!a) {
+        printf("Memory allocation failed.\n");
+        return 1;
+    }
+    // Initialize first two terms
+    if (n >= 1) a[0] = 0;
+    if (n >= 2) a[1] = 1;
+    omp_set_num_threads(2);
+    double start_time = omp_get_wtime(); // Better timer for OpenMP
+    #pragma omp parallel
+    {
+        int tid = omp_get_thread_num();
+        if (tid == 0) {
+            // 
+Thread 0 computes Fibonacci numbers
+            #pragma omp critical
+            {
+                printf("Thread computing Fibonacci numbers: %d\n", tid);
+            }
+            for (int i = 2; i < n; i++) {
+                a[i] = a[i - 2] + a[i - 1];
+            }
+        }
+        else if (tid == 1) {
+            // Thread 1 displays Fibonacci numbers
+            #pragma omp critical
+            {
+                printf("Thread displaying Fibonacci numbers: %d\n", tid);
+            }
+            //
+ Delay the display slightly to ensure computation finishes
+            //#pragma omp barrier
+            #pragma omp critical
+            {
+                printf("Fibonacci numbers: ");
+                for (int i = 0; i < n; i++) {
+                    printf("%d ", a[i]);
+                }
+                printf("\n");
+            }
+        }
+    }
+    double end_time = omp_get_wtime();
+    printf("Time Taken: %.3f ms\n", (end_time - start_time) * 1000);
+    free(a);
+    return 0;
+}

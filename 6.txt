@@ -1,0 +1,99 @@
+6
+
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <omp.h>
+ #define IDX(i,j,N) ((i)*(N)+(j))
+ // Initialize matrix with random values
+ void init_matrix(double *M, int N) {
+    for (int i=0;i<N*N;i++) {
+        M[i] = (double)(rand()%100)/100.0;
+    }
+ }
+ // Sequential multiplication
+ double matmul_seq(double *A, double *B, double *C, int N) {
+    double t0 = omp_get_wtime();
+    for (int i=0;i<N;i++) {
+        for (int j=0;j<N;j++) {
+            double sum = 0.0;
+            for (int k=0;k<N;k++) {
+                sum += A[IDX(i,k,N)] * B[IDX(k,j,N)];
+            }
+            C[IDX(i,j,N)] = sum;
+        }
+    }
+    return omp_get_wtime()-t0;
+ }
+ // Parallel without collapse (only outer loop parallelized)
+ double matmul_parallel_outer(double *A, double *B, double *C, int N) {
+    double t0 = omp_get_wtime();
+    #pragma omp parallel for schedule(static)
+    for (int i=0;i<N;i++) {
+        for (int j=0;j<N;j++) {
+            double sum = 0.0;
+            for (int k=0;k<N;k++) {
+                sum += A[IDX(i,k,N)] * B[IDX(k,j,N)];
+            }
+            C[IDX(i,j,N)] = sum;
+        }
+    }
+    return omp_get_wtime()-t0;
+ }
+ // Parallel with collapse(2)
+ double matmul_parallel_collapse(double *A, double *B, double *C, int N) {
+    double t0 = omp_get_wtime();
+    #pragma omp parallel for collapse(2) schedule(static)
+    for (int i=0;i<N;i++) {
+        for (int j=0;j<N;j++) {
+            double sum = 0.0;
+            for (int k=0;k<N;k++) {
+                sum += A[IDX(i,k,N)] * B[IDX(k,j,N)];
+            }
+            C[IDX(i,j,N)] = sum;
+        }
+    }
+    return omp_get_wtime()-t0;
+ }
+ // Parallel with collapse(2) + dynamic schedule + nowait
+ double matmul_parallel_collapse_dynamic_nowait(double *A, double *B, double *C, int N) {
+    double t0 = omp_get_wtime();
+    #pragma omp parallel
+    {
+        #pragma omp for collapse(2) schedule(dynamic,1) nowait
+        for (int i=0;i<N;i++) {
+            for (int j=0;j<N;j++) {
+                double sum = 0.0;
+                for (int k=0;k<N;k++) {
+                    sum+= A[IDX(i,k,N)] * B[IDX(k,j,N)];
+                }
+                C[IDX(i,j,N)] = sum;
+            }
+        }
+     }
+    return omp_get_wtime()-t0;
+ }
+ int main() {
+    int sizes[] = {1000,2000,3000};
+    int ntests = 3;
+    for (int t=0; t<ntests; t++) {
+        int N = sizes[t];
+        printf("\nMatrix size: %d x %d\n", N, N);
+        double *A = (double*)malloc(N*N*sizeof(double));
+        double *B = (double*)malloc(N*N*sizeof(double));
+        double *C = (double*)malloc(N*N*sizeof(double));
+        init_matrix(A,N);
+        init_matrix(B,N);
+        double t1 = matmul_seq(A,B,C,N);
+        printf("Sequential time
+       :
+ %f sec\n", t1);
+        double t2 = matmul_parallel_outer(A,B,C,N);
+        printf("Parallel (no collapse): %f sec\n", t2);
+        double t3 = matmul_parallel_collapse(A,B,C,N);
+        printf("Parallel (collapse)   : %f sec\n", t3);
+        double t4 = matmul_parallel_collapse_dynamic_nowait(A,B,C,N);
+        printf("Parallel (collapse + dynamic + nowait): %f sec\n", t4);
+        free(A); free(B); free(C);
+    }
+    return 0;
+}

@@ -1,0 +1,46 @@
+//8.Design a program that implements application of MPI Collective Communications.
+
+#include <mpi.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+static inline void pv(const char* s,const float* a,int n){
+  printf("%s",s); for(int i=0;i<n;++i) printf("%.1f%s",a[i], i+1==n?"\n":" ");
+}
+
+int main(int argc,char**argv){
+  MPI_Init(&argc,&argv);
+  int rank,size; MPI_Comm_rank(MPI_COMM_WORLD,&rank); MPI_Comm_size(MPI_COMM_WORLD,&size);
+
+  const float data[] = {38.3f,38.3f,29.0f,74.6f};
+  if(size!=4){ if(!rank) fprintf(stderr,"Run with -np 4\n"); MPI_Abort(MPI_COMM_WORLD,1); }
+  if(!rank) puts("Legend: x=Scatter, m=Bcast, allsum=Allreduce, prefix=Scan");
+
+  float x, m = (rank==0? 1.5f:0.0f), local, sum_root, allsum, prefix;
+  float *G = rank? NULL : (float*)malloc(size*sizeof(float));
+  float *ALL = (float*)malloc(size*sizeof(float));
+
+  MPI_Scatter(rank?NULL:(float*)data,1,MPI_FLOAT,&x,1,MPI_FLOAT,0,MPI_COMM_WORLD);
+  MPI_Bcast(&m,1,MPI_FLOAT,0,MPI_COMM_WORLD);
+  local = x*m;
+
+  MPI_Gather(&local,1,MPI_FLOAT,G,1,MPI_FLOAT,0,MPI_COMM_WORLD);
+  MPI_Allgather(&local,1,MPI_FLOAT,ALL,1,MPI_FLOAT,MPI_COMM_WORLD);
+  MPI_Reduce(&local,&sum_root,1,MPI_FLOAT,MPI_SUM,0,MPI_COMM_WORLD);
+  MPI_Allreduce(&local,&allsum,1,MPI_FLOAT,MPI_SUM,MPI_COMM_WORLD);
+  MPI_Scan(&local,&prefix,1,MPI_FLOAT,MPI_SUM,MPI_COMM_WORLD);
+
+  printf("r%d | x=%.1f  m=%.1f  local=%.1f allsum=%.1f  prefix=%.1f \n",
+         rank,x,m,local,allsum,prefix);
+
+  if(!rank){
+    pv("A: ", data, size);
+    pv("Gather: ", G, size);
+    printf("Reduce SUM (root): %.1f\n", sum_root);
+    pv("Allgather: ", ALL, size);
+    free(G);
+  }
+  free(ALL);
+  MPI_Finalize();
+  return 0;
+}
